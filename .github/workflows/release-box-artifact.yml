@@ -11,6 +11,11 @@ on:
         description: 'Artifact identifier under tools/<id> or system-plugins/<id>'
         type: string
         required: true
+      prepare_assets_script:
+        description: 'Optional repo-relative .mjs script to prepare bundled providers into --out-dir'
+        type: string
+        required: false
+        default: ''
       index_repo:
         description: 'Pure central index repository (owner/repo)'
         type: string
@@ -79,6 +84,38 @@ jobs:
         if: inputs.kind == 'tool' && inputs.artifact_id == 'shell_command'
         uses: dtolnay/rust-toolchain@stable
 
+      - name: Cache external bundled asset downloads
+        if: inputs.prepare_assets_script != ''
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/box-asset-cache
+          key: box-assets-${{ runner.os }}-${{ hashFiles('caller/.dev-tools/recipes.json') }}
+
+      - name: Prepare external bundled providers
+        if: inputs.prepare_assets_script != ''
+        shell: bash
+        env:
+          PREPARE_SCRIPT: ${{ inputs.prepare_assets_script }}
+          ARTIFACT_ID: ${{ inputs.artifact_id }}
+        run: |
+          set -euo pipefail
+          case "$PREPARE_SCRIPT" in
+            /*|*..*|*\\*)
+              echo "ERROR: prepare_assets_script must be a safe repo-relative .mjs path: $PREPARE_SCRIPT" >&2
+              exit 1
+              ;;
+            *.mjs) ;;
+            *)
+              echo "ERROR: prepare_assets_script must end with .mjs: $PREPARE_SCRIPT" >&2
+              exit 1
+              ;;
+          esac
+          OUT_DIR="${RUNNER_TEMP}/prepared-providers"
+          CACHE_DIR="${RUNNER_TEMP}/box-asset-cache"
+          rm -rf "$OUT_DIR"
+          mkdir -p "$CACHE_DIR"
+          (cd caller && node "$PREPARE_SCRIPT" --id "$ARTIFACT_ID" --out-dir "$OUT_DIR" --cache-dir "$CACHE_DIR")
+
       - name: Run Box Artifact release engine
         shell: bash
         env:
@@ -97,6 +134,9 @@ jobs:
             --index-file "${{ inputs.index_file }}"
             --json
           )
+          if [ -d "${RUNNER_TEMP}/prepared-providers" ] && [ -n "$(ls -A "${RUNNER_TEMP}/prepared-providers" 2>/dev/null || true)" ]; then
+            ARGS+=(--providers-dir "${RUNNER_TEMP}/prepared-providers")
+          fi
           if [ "${{ inputs.dry_run }}" = "true" ]; then
             ARGS+=(--dry-run)
           fi

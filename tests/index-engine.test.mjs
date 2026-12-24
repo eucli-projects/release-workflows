@@ -5,6 +5,7 @@ import {
   renderEntryTemplate,
   upsertAggregateArrayIndex,
   upsertAggregateHistoryIndex,
+  upsertTopLevelObjectIndex,
 } from '../lib/core/index-engine.mjs';
 
 const sampleCtx = {
@@ -155,4 +156,86 @@ test('upsertAggregateHistoryIndex scopes by (kind, id) cleanly', () => {
   assert.equal(document.artifacts.length, 2);
   assert.equal(document.artifacts[0].kind, 'tool');
   assert.equal(document.artifacts[1].kind, 'plugin');
+});
+
+test('upsertTopLevelObjectIndex updates host object, preserves sibling arrays, and seeds/appends versions history', () => {
+  const existing = {
+    catalogVersion: 2,
+    generatedAt: '2026-12-01T00:00:00.000Z',
+    host: {
+      id: 'fast-window',
+      name: 'Fast Window',
+      version: '1.10.0',
+      platforms: {
+        windows: {
+          installerType: 'msi',
+          downloadUrl: 'https://github.com/eucli-projects/fast-window/releases/download/vhost-1.10.0/fast-window-1.10.0-windows-x64.msi',
+          sha256: 'a'.repeat(64),
+          sizeBytes: 3801088,
+        },
+      },
+    },
+    apps: [{ id: 'ai-once', name: 'AI Once', version: '0.2.0' }],
+    plugins: [],
+  };
+  const target = {
+    objectField: 'host',
+    versionField: 'version',
+    timestampField: 'generatedAt',
+    historyField: 'versions',
+    requireExistingIndex: true,
+  };
+  const nextEntry = {
+    id: 'fast-window',
+    name: 'Fast Window',
+    version: '1.11.0',
+    platforms: {
+      windows: {
+        installerType: 'msi',
+        downloadUrl: 'https://github.com/eucli-projects/fast-window/releases/download/vhost-1.11.0/fast-window-1.11.0-windows-x64.msi',
+        sha256: 'b'.repeat(64),
+        sizeBytes: 3900000,
+      },
+    },
+  };
+  const { document, versionPolicy } = upsertTopLevelObjectIndex(existing, target, {
+    id: 'fast-window',
+    version: '1.11.0',
+    entry: nextEntry,
+    historyEntry: { version: '1.11.0', platforms: nextEntry.platforms },
+    generatedAt: '2026-12-24T12:00:00.000Z',
+  });
+
+  assert.equal(versionPolicy.status, 'ok');
+  assert.equal(document.catalogVersion, 2);
+  assert.equal(document.apps.length, 1);
+  assert.deepEqual(document.plugins, []);
+  assert.equal(document.host.version, '1.11.0');
+  assert.deepEqual(
+    document.host.versions.map((v) => v.version),
+    ['1.10.0', '1.11.0'],
+  );
+
+  // Reject downgrade even with force
+  assert.throws(
+    () =>
+      upsertTopLevelObjectIndex(document, target, {
+        id: 'fast-window',
+        version: '1.10.9',
+        entry: { ...nextEntry, version: '1.10.9' },
+        generatedAt: '2026-12-24T13:00:00.000Z',
+        force: true,
+      }),
+    /不允许回退/,
+  );
+
+  // Dry-run on same version succeeds cleanly
+  const dry = upsertTopLevelObjectIndex(document, target, {
+    id: 'fast-window',
+    version: '1.11.0',
+    entry: nextEntry,
+    generatedAt: '2026-12-24T13:00:00.000Z',
+    dryRun: true,
+  });
+  assert.equal(dry.versionPolicy.status, 'already-published-dry-run-only');
 });

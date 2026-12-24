@@ -6,7 +6,9 @@
 import { runBoxArtifactRelease } from '../lib/channels/box-artifact.mjs';
 import { runCliRelease } from '../lib/channels/cli.mjs';
 import { runCpPluginRelease } from '../lib/channels/cp-plugin.mjs';
+import { runCpServerRelease } from '../lib/channels/cp-server.mjs';
 import { runFwAppRelease } from '../lib/channels/fw-app.mjs';
+import { runFwHostRelease } from '../lib/channels/fw-host.mjs';
 import { ValidationError } from '../lib/core/errors.mjs';
 import { GitHubApiClient } from '../lib/core/github-api.mjs';
 
@@ -17,8 +19,10 @@ function printUsage() {
 Commands:
   cli            Package, verify, and publish an Eucli CLI (1-3 platforms)
   fw-app         Package, verify, and publish a FastWindow App
+  fw-host        Verify and publish the FastWindow Desktop Host MSI
   box-artifact   Build, package, verify, and publish a Box AI tool or system plugin
   cp-plugin      Build, package, verify, and publish a Compute Pilot plugin
+  cp-server      Build, probe, and publish Compute Pilot microkernel server (compute-pilotd)
   inspect-index  Fetch and print a remote static JSON index file
 
 Common Options:
@@ -27,6 +31,8 @@ Common Options:
   --index-repo <slug>    Override pure index repository (owner/repo)
   --index-branch <name>  Override index branch (default: main)
   --index-file <path>    Override index file path
+  --providers-dir <dir>  Pre-assembled bundled providers directory (box-artifact)
+  --msi <path>           Prebuilt host MSI installer path (fw-host)
   --no-index             Skip index preflight and update
   --dry-run              Build, verify, and preview index without mutating GitHub
   --force                Overwrite existing release assets & same-version index snapshot
@@ -53,7 +59,9 @@ function parseFlags(argv) {
     platforms: [],
     appDir: '.',
     rawZip: '',
+    msiPath: '',
     artifactDir: '',
+    providersDir: '',
     kind: '',
     id: '',
     skipVersionProbe: false,
@@ -111,8 +119,14 @@ function parseFlags(argv) {
       case '--raw-zip':
         opts.rawZip = takeValue(argv, ++i, '--raw-zip');
         break;
+      case '--msi':
+        opts.msiPath = takeValue(argv, ++i, '--msi');
+        break;
       case '--artifact-dir':
         opts.artifactDir = takeValue(argv, ++i, '--artifact-dir');
+        break;
+      case '--providers-dir':
+        opts.providersDir = takeValue(argv, ++i, '--providers-dir');
         break;
       case '--kind':
         opts.kind = takeValue(argv, ++i, '--kind');
@@ -181,6 +195,9 @@ async function main() {
     case 'fw-app':
       result = await runFwAppRelease(opts, apiClient);
       break;
+    case 'fw-host':
+      result = await runFwHostRelease(opts, apiClient);
+      break;
     case 'box-artifact':
       if (!opts.kind || !opts.id) {
         throw new ValidationError('box-artifact 必须提供 --kind (tool|plugin) 与 --id <artifact-id>');
@@ -192,6 +209,9 @@ async function main() {
         throw new ValidationError('cp-plugin 必须提供 --id <plugin-id>');
       }
       result = await runCpPluginRelease(opts, apiClient);
+      break;
+    case 'cp-server':
+      result = await runCpServerRelease(opts, apiClient);
       break;
     case 'inspect-index':
       result = await runInspectIndex(opts, apiClient);

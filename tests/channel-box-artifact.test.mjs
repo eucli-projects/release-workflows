@@ -121,3 +121,95 @@ test('box-artifact system plugin packaging validates manifest and builds clean p
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('box-artifact bundled-provider guard fails fast when bundled executable is missing and passes with --providers-dir', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rw-ch-box-bundled-'));
+  try {
+    const repo = path.join(dir, 'repo');
+    const toolDir = path.join(repo, 'tools', 'shell_command');
+    fs.mkdirSync(toolDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(toolDir, 'tool.json'),
+      JSON.stringify({
+        id: 'shell_command',
+        version: '0.3.0',
+        eucliBoxCompatibility: { minimumVersion: '0.1.0', maximumVersionExclusive: '0.2.0' },
+        capabilities: [{ id: 'exec', access: 'shell', name: 'Shell' }],
+      }),
+    );
+    fs.writeFileSync(
+      path.join(toolDir, 'config.json'),
+      JSON.stringify({
+        defaultProvider: 'git-bash',
+        providers: [
+          {
+            id: 'git-bash',
+            mode: 'bundled',
+            enabled: true,
+            executables: [{ goos: 'windows', goarch: 'amd64', path: 'providers/git-bash/bin/bash.exe' }],
+          },
+          {
+            id: 'powershell',
+            mode: 'bundled',
+            enabled: true,
+            executables: [{ goos: 'windows', goarch: 'amd64', path: 'providers/powershell/pwsh.exe' }],
+          },
+        ],
+      }),
+    );
+    fs.writeFileSync(path.join(toolDir, 'README.md'), '# Shell\n');
+    fs.writeFileSync(
+      path.join(toolDir, 'changelog.json'),
+      JSON.stringify({
+        schemaVersion: 1,
+        entries: [{ version: '0.3.0', date: '2026-12-24', changes: ['Bundled guard'] }],
+      }),
+    );
+
+    const fakeBin = path.join(dir, 'shell_command.exe');
+    const fakeAnalyzer = path.join(dir, 'command-analyzer.exe');
+    fs.writeFileSync(fakeBin, 'MZ-fake-shell-tool');
+    fs.writeFileSync(fakeAnalyzer, 'MZ-fake-analyzer');
+
+    // Without providersDir -> MUST fail fast!
+    assert.throws(
+      () =>
+        packAndVerifyBoxArtifact({
+          repoDir: repo,
+          kind: 'tool',
+          id: 'shell_command',
+          releaseRepo: 'eucli-projects/eucli-box-ai-tools',
+          gitState: fakeGitState,
+          outDir: path.join(dir, 'out-fail'),
+          prebuiltBinPath: fakeBin,
+          prebuiltAnalyzerPath: fakeAnalyzer,
+        }),
+      /缺少|缺失/,
+    );
+
+    // Prepare external providersDir with declared bundled executables -> MUST pass and verify zip entries!
+    const providersDir = path.join(dir, 'prepared-providers');
+    fs.mkdirSync(path.join(providersDir, 'git-bash', 'bin'), { recursive: true });
+    fs.mkdirSync(path.join(providersDir, 'powershell'), { recursive: true });
+    fs.writeFileSync(path.join(providersDir, 'git-bash', 'bin', 'bash.exe'), 'MZ-fake-bash');
+    fs.writeFileSync(path.join(providersDir, 'powershell', 'pwsh.exe'), 'MZ-fake-pwsh');
+
+    const packed = packAndVerifyBoxArtifact({
+      repoDir: repo,
+      kind: 'tool',
+      id: 'shell_command',
+      releaseRepo: 'eucli-projects/eucli-box-ai-tools',
+      gitState: fakeGitState,
+      outDir: path.join(dir, 'out-ok'),
+      prebuiltBinPath: fakeBin,
+      prebuiltAnalyzerPath: fakeAnalyzer,
+      providersDir,
+    });
+
+    assert.ok(packed.verified.entries.includes('providers/git-bash/bin/bash.exe'));
+    assert.ok(packed.verified.entries.includes('providers/powershell/pwsh.exe'));
+    assert.ok(packed.verified.entries.includes('analyzer/command-analyzer.exe'));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
