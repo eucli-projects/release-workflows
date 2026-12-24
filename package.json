@@ -1,0 +1,13 @@
+{
+  "name": "@noelle-silva/release-workflows",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Universal GitHub Actions reusable release workflows and zero-dependency Node.js release engine",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.mjs"
+  }
+}
