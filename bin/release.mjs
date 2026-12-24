@@ -20,7 +20,7 @@ Commands:
   cli            Package, verify, and publish an Eucli CLI (1-3 platforms)
   fw-app         Package, verify, and publish a FastWindow App
   fw-host        Verify and publish the FastWindow Desktop Host MSI
-  box-artifact   Build, package, verify, and publish a Box AI tool or system plugin
+  box-artifact   Build, package, verify, and publish a Box AI tool, system plugin, or provider plugin
   cp-plugin      Build, package, verify, and publish a Compute Pilot plugin
   cp-server      Build, probe, and publish Compute Pilot microkernel server (compute-pilotd)
   inspect-index  Fetch and print a remote static JSON index file
