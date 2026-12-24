@@ -212,7 +212,7 @@ test('dry-run works without indexToken for same and newer versions, and fails on
   }
 });
 
-test('live publish fails fast when cross-repo indexToken is missing before creating any Release', async () => {
+test('live publish fails fast with self-guided org diagnostic when inside org and indexToken is missing', async () => {
   const mock = await createMockGitHubServer();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rw-pub-tok-'));
   try {
@@ -224,7 +224,54 @@ test('live publish fails fast when cross-repo indexToken is missing before creat
       retryDelayMs: 0,
     });
 
-    await assert.rejects(() => publishRelease(client, baseSpec(asset)), /INDEX_REPO_TOKEN/);
+    await assert.rejects(
+      () => publishRelease(client, baseSpec(asset)),
+      (err) => {
+        assert.match(err.message, /INDEX_REPO_TOKEN/);
+        assert.match(err.message, /已归属组织 "me"/);
+        assert.match(err.message, /Settings -> Secrets and variables -> Actions/);
+        assert.match(err.message, /Public/);
+        return true;
+      },
+    );
+    assert.equal(mock.state.releases.size, 0);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+    await mock.close();
+  }
+});
+
+test('live publish fails fast with self-guided transfer command when repo is outside target org', async () => {
+  const mock = await createMockGitHubServer();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rw-pub-org-'));
+  try {
+    const asset = makeTempAsset(dir);
+    const client = new GitHubApiClient({
+      releaseToken: 'rel-tok',
+      indexToken: '',
+      apiBaseUrl: mock.baseUrl,
+      retryDelayMs: 0,
+    });
+
+    await assert.rejects(
+      () =>
+        publishRelease(
+          client,
+          baseSpec(asset, {
+            releaseRepo: 'personal-user/new-app',
+            index: {
+              ...baseSpec(asset).index,
+              repo: 'eucli-projects/eucli-cli-release',
+            },
+          }),
+        ),
+      (err) => {
+        assert.match(err.message, /归属于 "personal-user"，不在目标索引组织 "eucli-projects" 名下/);
+        assert.match(err.message, /gh api -X POST repos\/personal-user\/new-app\/transfer -f new_owner=eucli-projects/);
+        assert.match(err.message, /git remote set-url origin https:\/\/github\.com\/eucli-projects\/new-app\.git/);
+        return true;
+      },
+    );
     assert.equal(mock.state.releases.size, 0);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });

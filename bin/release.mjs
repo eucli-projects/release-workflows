@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Thin CLI entrypoint for `@noelle-silva/release-workflows`.
+ * Thin CLI entrypoint for `@eucli-projects/release-workflows`.
  * Works identically inside GitHub Actions reusable workflows and optional local runs.
  */
 import { runBoxArtifactRelease } from '../lib/channels/box-artifact.mjs';

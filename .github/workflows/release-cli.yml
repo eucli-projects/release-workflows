@@ -12,7 +12,7 @@ on:
         description: 'Pure central index repository (owner/repo)'
         type: string
         required: false
-        default: 'noelle-silva/eucli-cli-release'
+        default: 'eucli-projects/eucli-cli-release'
       index_branch:
         description: 'Index repository branch'
         type: string
@@ -44,7 +44,7 @@ on:
         required: false
         default: false
       engine_ref:
-        description: 'Git ref of noelle-silva/release-workflows to execute'
+        description: 'Git ref of eucli-projects/release-workflows to execute'
         type: string
         required: false
         default: 'main'
@@ -68,7 +68,7 @@ jobs:
       - name: Checkout release-workflows engine
         uses: actions/checkout@v7
         with:
-          repository: noelle-silva/release-workflows
+          repository: eucli-projects/release-workflows
           ref: ${{ inputs.engine_ref }}
           path: engine
 
