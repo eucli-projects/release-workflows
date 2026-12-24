@@ -206,9 +206,10 @@ test('box-artifact bundled-provider guard fails fast when bundled executable is 
       providersDir,
     });
 
-    assert.ok(packed.verified.entries.includes('providers/git-bash/bin/bash.exe'));
-    assert.ok(packed.verified.entries.includes('providers/powershell/pwsh.exe'));
-    assert.ok(packed.verified.entries.includes('analyzer/command-analyzer.exe'));
+    const entryNames = packed.verified.entries.map((e) => (typeof e === 'string' ? e : e.name));
+    assert.ok(entryNames.includes('providers/git-bash/bin/bash.exe'));
+    assert.ok(entryNames.includes('providers/powershell/pwsh.exe'));
+    assert.ok(entryNames.includes('analyzer/command-analyzer.exe'));
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
