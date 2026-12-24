@@ -9,9 +9,13 @@ on:
       - 'fix/**'
       - 'chore/**'
       - 'refactor/**'
+    paths-ignore:
+      - '**/*.md'
   pull_request:
     branches:
       - main
+    paths-ignore:
+      - '**/*.md'
 
 permissions:
   contents: read
