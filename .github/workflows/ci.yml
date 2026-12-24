@@ -8,6 +8,7 @@ on:
       - 'feat/**'
       - 'fix/**'
       - 'chore/**'
+      - 'refactor/**'
   pull_request:
     branches:
       - main
@@ -39,39 +40,22 @@ jobs:
       - name: Run unit and integration tests
         run: npm test
 
-  smoke-build-fixture:
-    name: Build Smoke Fixture Artifacts
-    runs-on: ubuntu-latest
-    steps:
-      - name: Prepare fixture binaries
+      - name: Generic bin/publish.mjs dry-run smoke
+        shell: bash
         run: |
-          mkdir -p out/win out/linux
-          printf 'MZ-smoke-fixture-win\n' > out/win/smoke-cli.exe
-          printf '#!/bin/sh\necho "smoke-fixture-cli 0.1.0"\n' > out/linux/smoke-cli
-          chmod +x out/linux/smoke-cli
-
-      - name: Upload Windows fixture artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: cli-windows-x86_64
-          path: out/win/smoke-cli.exe
-          retention-days: 1
-
-      - name: Upload Linux fixture artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: cli-linux-x86_64
-          path: out/linux/smoke-cli
-          retention-days: 1
-
-  smoke-release-cli:
-    name: Live Reusable Workflow Smoke (release-cli)
-    needs: [unit-tests, smoke-build-fixture]
-    permissions:
-      contents: write
-    uses: ./.github/workflows/release-cli.yml
-    with:
-      manifest_path: tests/fixtures/smoke-cli/eucli-cli.json
-      dry_run: true
-      skip_version_probe: true
-      engine_ref: ${{ github.sha }}
+          set -euo pipefail
+          TMP_DIR="${RUNNER_TEMP}/publish-smoke"
+          rm -rf "$TMP_DIR"
+          mkdir -p "$TMP_DIR"
+          printf 'smoke-payload\n' > "$TMP_DIR/sample-artifact_1.0.0.bin"
+          cat > "$TMP_DIR/spec.json" <<'EOF'
+          {
+            "releaseRepo": "example-org/sample-app",
+            "id": "sample-artifact",
+            "version": "1.0.0",
+            "tagTemplate": "v{version}",
+            "assets": ["sample-artifact_1.0.0.bin"],
+            "index": { "mode": "none" }
+          }
+          EOF
+          node bin/publish.mjs publish --spec "$TMP_DIR/spec.json" --dry-run --json

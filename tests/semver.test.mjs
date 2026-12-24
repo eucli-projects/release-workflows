@@ -15,7 +15,7 @@ import {
 } from '../lib/core/semver.mjs';
 
 test('isSafeId and parseSemverStrict enforce strict formats', () => {
-  assert.equal(isSafeId('eucli-cf_2'), true);
+  assert.equal(isSafeId('sample-app_2'), true);
   assert.equal(isSafeId(''), false);
   assert.equal(isSafeId('a/b'), false);
   assert.equal(isSafeId('a b'), false);
@@ -43,15 +43,15 @@ test('relative path and single filename guards reject unsafe inputs', () => {
   assert.throws(() => normalizeRelativePath('../escape.exe', 'exe'), /不安全/);
   assert.throws(() => normalizeRelativePath('a//b', 'exe'), /不安全/);
 
-  assert.equal(normalizeSingleFilename('edm.exe', 'exe'), 'edm.exe');
-  assert.throws(() => normalizeSingleFilename('bin/edm.exe', 'exe'), /单段文件名/);
+  assert.equal(normalizeSingleFilename('sample-bin.exe', 'exe'), 'sample-bin.exe');
+  assert.throws(() => normalizeSingleFilename('bin/sample-bin.exe', 'exe'), /单段文件名/);
 });
 
 test('parseGitHubOwnerRepo supports slug, HTTPS, SSH, and rejects non-GitHub', () => {
-  assert.equal(parseGitHubOwnerRepo('noelle-silva/eucli-doc-manager'), 'noelle-silva/eucli-doc-manager');
-  assert.equal(parseGitHubOwnerRepo('https://github.com/noelle-silva/eucli-doc-manager.git'), 'noelle-silva/eucli-doc-manager');
-  assert.equal(parseGitHubOwnerRepo('git@github.com:noelle-silva/eucli-doc-manager.git'), 'noelle-silva/eucli-doc-manager');
-  assert.equal(parseGitHubOwnerRepo('ssh://git@github.com/noelle-silva/eucli-doc-manager'), 'noelle-silva/eucli-doc-manager');
+  assert.equal(parseGitHubOwnerRepo('example-org/sample-repo'), 'example-org/sample-repo');
+  assert.equal(parseGitHubOwnerRepo('https://github.com/example-org/sample-repo.git'), 'example-org/sample-repo');
+  assert.equal(parseGitHubOwnerRepo('git@github.com:example-org/sample-repo.git'), 'example-org/sample-repo');
+  assert.equal(parseGitHubOwnerRepo('ssh://git@github.com/example-org/sample-repo'), 'example-org/sample-repo');
 
   for (const bad of ['', 'only-owner', 'owner/repo/extra', 'https://gitlab.com/a/b.git', '-bad/repo']) {
     assert.throws(() => parseGitHubOwnerRepo(bad));
@@ -81,9 +81,9 @@ test('readVersionSource supports JSON, Cargo.toml [package], root TOML, and reje
 });
 
 test('containsVersionToken enforces digit and dot boundaries', () => {
-  assert.equal(containsVersionToken('edm 0.3.1\n', '0.3.1'), true);
+  assert.equal(containsVersionToken('sample-bin 0.3.1\n', '0.3.1'), true);
   assert.equal(containsVersionToken('v0.3.1', '0.3.1'), true);
-  assert.equal(containsVersionToken('edm 0.3.10', '0.3.1'), false);
-  assert.equal(containsVersionToken('edm 10.3.1', '0.3.1'), false);
-  assert.equal(containsVersionToken('edm 0.3.1.2', '0.3.1'), false);
+  assert.equal(containsVersionToken('sample-bin 0.3.10', '0.3.1'), false);
+  assert.equal(containsVersionToken('sample-bin 10.3.1', '0.3.1'), false);
+  assert.equal(containsVersionToken('sample-bin 0.3.1.2', '0.3.1'), false);
 });

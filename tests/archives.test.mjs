@@ -98,20 +98,20 @@ test('packTarGzDir is byte-deterministic, stamps 0o755 on executable, and reject
   try {
     const src = path.join(dir, 'src');
     fs.mkdirSync(path.join(src, 'docs'), { recursive: true });
-    fs.writeFileSync(path.join(src, 'edm'), Buffer.from('\x7fELF-demo'));
+    fs.writeFileSync(path.join(src, 'sample-bin'), Buffer.from('\x7fELF-demo'));
     fs.writeFileSync(path.join(src, 'docs', 'usage.md'), '# Usage\n');
 
     const t1 = path.join(dir, 'a.tar.gz');
     const t2 = path.join(dir, 'b.tar.gz');
-    packTarGzDir(src, t1, { executableRel: 'edm' });
-    packTarGzDir(src, t2, { executableRel: 'edm' });
+    packTarGzDir(src, t1, { executableRel: 'sample-bin' });
+    packTarGzDir(src, t2, { executableRel: 'sample-bin' });
     assert.equal(sha256File(t1), sha256File(t2));
 
     const out = path.join(dir, 'out');
     const modes = unpackTarGzSafe(t1, out);
-    assert.equal(modes.get('edm'), 0o755);
+    assert.equal(modes.get('sample-bin'), 0o755);
     assert.equal(modes.get('docs/usage.md'), 0o644);
-    assert.equal(fs.readFileSync(path.join(out, 'edm'), 'utf8'), '\x7fELF-demo');
+    assert.equal(fs.readFileSync(path.join(out, 'sample-bin'), 'utf8'), '\x7fELF-demo');
 
     // Craft a tar.gz containing a symlink (typeflag '2') -> must reject.
     const hdr = Buffer.alloc(512, 0);
