@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Universal GitHub Actions reusable release workflows and zero-dependency Node.js release engine",
+  "description": "Zero-dependency pure universal release core library and declarative spec publisher",
   "engines": {
     "node": ">=20.0.0"
   },

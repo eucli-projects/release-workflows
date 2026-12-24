@@ -261,14 +261,14 @@ test('live publish fails fast with self-guided transfer command when repo is out
             releaseRepo: 'personal-user/new-app',
             index: {
               ...baseSpec(asset).index,
-              repo: 'eucli-projects/eucli-cli-release',
+              repo: 'example-org/sample-index',
             },
           }),
         ),
       (err) => {
-        assert.match(err.message, /归属于 "personal-user"，不在目标索引组织 "eucli-projects" 名下/);
-        assert.match(err.message, /gh api -X POST repos\/personal-user\/new-app\/transfer -f new_owner=eucli-projects/);
-        assert.match(err.message, /git remote set-url origin https:\/\/github\.com\/eucli-projects\/new-app\.git/);
+        assert.match(err.message, /归属于 "personal-user"，不在目标索引组织 "example-org" 名下/);
+        assert.match(err.message, /gh api -X POST repos\/personal-user\/new-app\/transfer -f new_owner=example-org/);
+        assert.match(err.message, /git remote set-url origin https:\/\/github\.com\/example-org\/new-app\.git/);
         return true;
       },
     );
