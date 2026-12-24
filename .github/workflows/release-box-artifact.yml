@@ -4,11 +4,11 @@ on:
   workflow_call:
     inputs:
       kind:
-        description: 'Artifact kind: tool or plugin'
+        description: 'Artifact kind: tool, plugin, or provider-plugin'
         type: string
         required: true
       artifact_id:
-        description: 'Artifact identifier under tools/<id> or system-plugins/<id>'
+        description: 'Artifact identifier under tools/<id>, system-plugins/<id>, or provider-plugins/<id>'
         type: string
         required: true
       prepare_assets_script:

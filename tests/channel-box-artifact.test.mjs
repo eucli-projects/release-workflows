@@ -122,6 +122,58 @@ test('box-artifact system plugin packaging validates manifest and builds clean p
   }
 });
 
+test('box-artifact provider plugin packaging validates manifest and builds clean provider-plugin entry', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rw-ch-box-pplug-'));
+  try {
+    const repo = path.join(dir, 'repo');
+    const pluginDir = path.join(repo, 'provider-plugins', 'workbuddy');
+    fs.mkdirSync(pluginDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(pluginDir, 'manifest.json'),
+      JSON.stringify({
+        id: 'workbuddy',
+        version: '0.1.0',
+        eucliBoxCompatibility: { minimumVersion: '0.1.41', maximumVersionExclusive: '0.2.0' },
+      }),
+    );
+    fs.writeFileSync(path.join(pluginDir, 'config.json'), '{}');
+    fs.writeFileSync(path.join(pluginDir, 'README.md'), '# WorkBuddy\n');
+    fs.writeFileSync(
+      path.join(pluginDir, 'changelog.json'),
+      JSON.stringify({
+        schemaVersion: 1,
+        entries: [{ version: '0.1.0', date: '2026-12-24', changes: ['Initial provider plugin release'] }],
+      }),
+    );
+
+    const fakeBin = path.join(dir, 'workbuddy.exe');
+    fs.writeFileSync(fakeBin, 'MZ-fake-provider-plugin');
+
+    const packed = packAndVerifyBoxArtifact({
+      repoDir: repo,
+      kind: 'provider-plugin',
+      id: 'workbuddy',
+      releaseRepo: 'eucli-projects/eucli-box-provider-plugins',
+      gitState: { ...fakeGitState, repository: 'https://github.com/eucli-projects/eucli-box-provider-plugins' },
+      outDir: path.join(dir, 'out'),
+      prebuiltBinPath: fakeBin,
+    });
+
+    assert.equal(packed.archiveName, 'provider-plugin-workbuddy_0.1.0_windows-x64.zip');
+    assert.deepEqual(packed.productRecord.artifact, { kind: 'provider-plugin', id: 'workbuddy' });
+    const entry = buildBoxVersionEntryTemplate({
+      kind: 'provider-plugin',
+      manifest: packed.manifest,
+      gitState: fakeGitState,
+      releaseNotes: packed.releaseNotes,
+    });
+    assert.equal(entry.capabilities, undefined);
+    assert.equal(Object.prototype.hasOwnProperty.call(entry, 'dataVersion'), false);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('box-artifact bundled-provider guard fails fast when bundled executable is missing and passes with --providers-dir', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rw-ch-box-bundled-'));
   try {
