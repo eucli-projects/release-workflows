@@ -1,0 +1,112 @@
+name: Reusable Release - Compute Pilot Server
+
+on:
+  workflow_call:
+    inputs:
+      index_repo:
+        description: 'Target static index repository (owner/repo); defaults to caller repository'
+        type: string
+        required: false
+        default: ''
+      index_branch:
+        description: 'Index repository branch'
+        type: string
+        required: false
+        default: 'main'
+      index_file:
+        description: 'Index JSON file path inside index_repo'
+        type: string
+        required: false
+        default: 'catalog.json'
+      dry_run:
+        description: 'Build, probe, and preview index without mutating GitHub'
+        type: boolean
+        required: false
+        default: false
+      force:
+        description: 'Overwrite existing release assets and same-version index snapshot'
+        type: boolean
+        required: false
+        default: false
+      engine_ref:
+        description: 'Git ref of eucli-projects/release-workflows to execute'
+        type: string
+        required: false
+        default: 'main'
+    secrets:
+      INDEX_REPO_TOKEN:
+        description: 'Optional PAT when index_repo differs from caller repository'
+        required: false
+
+jobs:
+  publish-cp-server:
+    name: Build, Probe & Publish Compute Pilot Server
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout caller repository
+        uses: actions/checkout@v7
+        with:
+          path: caller
+
+      - name: Checkout release-workflows engine
+        uses: actions/checkout@v7
+        with:
+          repository: eucli-projects/release-workflows
+          ref: ${{ inputs.engine_ref }}
+          path: engine
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: caller/go.mod
+
+      - name: Run Compute Pilot server release engine
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INDEX_REPO_TOKEN: ${{ secrets.INDEX_REPO_TOKEN }}
+        run: |
+          set -euo pipefail
+          TARGET_INDEX_REPO="${{ inputs.index_repo }}"
+          if [ -z "$TARGET_INDEX_REPO" ]; then
+            TARGET_INDEX_REPO="${{ github.repository }}"
+          fi
+          ARGS=(
+            engine/bin/release.mjs cp-server
+            --repo caller
+            --release-repo "${{ github.repository }}"
+            --index-repo "$TARGET_INDEX_REPO"
+            --index-branch "${{ inputs.index_branch }}"
+            --index-file "${{ inputs.index_file }}"
+            --json
+          )
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            ARGS+=(--dry-run)
+          fi
+          if [ "${{ inputs.force }}" = "true" ]; then
+            ARGS+=(--force)
+          fi
+
+          node "${ARGS[@]}" > result.json
+          cat result.json
+
+          node -e '
+            const fs = require("node:fs");
+            const r = JSON.parse(fs.readFileSync("result.json", "utf8"));
+            const lines = [
+              `## ${r.dryRun ? "🧪 DRY-RUN" : "🚀 LIVE"} Compute Pilot Server Release: \`${r.id}\` v\`${r.version}\``,
+              "",
+              `- **Release Repo**: \`${r.releaseRepo}\` (tag: \`${r.tag}\`)`,
+              `- **Index Repo**: \`${r.indexRepo}/${r.indexPath}\` (policy: \`${r.versionPolicy?.status}\`)`,
+              r.releaseUrl ? `- **Release URL**: ${r.releaseUrl}` : null,
+              r.indexCommitUrl ? `- **Index Commit**: ${r.indexCommitUrl}` : null,
+            ].filter((x) => x !== null);
+            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join("\n") + "\n");
+          '
