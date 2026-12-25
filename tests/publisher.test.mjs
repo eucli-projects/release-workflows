@@ -4,12 +4,15 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { VerifyError } from '../lib/core/errors.mjs';
 import { GitHubApiClient } from '../lib/core/github-api.mjs';
 import { publishRelease } from '../lib/core/publisher.mjs';
 
 function createMockGitHubServer() {
   const state = {
     releases: new Map(), // tag -> { id, tag_name, html_url, upload_url, assets: [] }
+    indexRepoReleases: [],
+    indexRepoTags: [],
     deletedReleases: [],
     deletedTags: [],
     indexSha: 'sha-v1',
@@ -52,6 +55,16 @@ function createMockGitHubServer() {
         res.writeHead(status, { 'Content-Type': 'application/json' });
         res.end(obj === null ? '' : JSON.stringify(obj));
       };
+
+      // GET index repo releases (pure index repo zero-artifact check)
+      if (req.method === 'GET' && urlObj.pathname === '/repos/me/index-repo/releases') {
+        return send(200, state.indexRepoReleases);
+      }
+
+      // GET index repo tags (pure index repo zero-artifact check)
+      if (req.method === 'GET' && urlObj.pathname === '/repos/me/index-repo/tags') {
+        return send(200, state.indexRepoTags);
+      }
 
       // GET index file
       if (req.method === 'GET' && urlObj.pathname === '/repos/me/index-repo/contents/catalog.json') {
@@ -279,17 +292,23 @@ test('live publish fails fast with self-guided transfer command when repo is out
   }
 });
 
-test('live publish retries 409 Conflict on index commit and succeeds cleanly', async () => {
+test('live publish retries 409 Conflict on index commit and runs post-publish remote verification automatically', async () => {
   const mock = await createMockGitHubServer();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rw-pub-409-'));
   try {
     const asset = makeTempAsset(dir);
+    const expectedSize = fs.statSync(asset).size;
     mock.state.failNextIndexPutStatus = [409];
+    const probedUrls = [];
     const client = new GitHubApiClient({
       releaseToken: 'rel-tok',
       indexToken: 'idx-tok',
       apiBaseUrl: mock.baseUrl,
       retryDelayMs: 0,
+      probeAssetUrl: async (url) => {
+        probedUrls.push(url);
+        return { url, finalUrl: url, status: 200, ok: true, method: 'HEAD', contentLength: expectedSize };
+      },
     });
 
     const result = await publishRelease(client, baseSpec(asset));
@@ -298,6 +317,109 @@ test('live publish retries 409 Conflict on index commit and succeeds cleanly', a
     const updatedIndex = JSON.parse(mock.state.indexContent);
     assert.equal(updatedIndex.tools[0].version, '0.2.0');
     assert.equal(updatedIndex.tools[0].versions.length, 2);
+    assert.ok(result.remoteVerification, 'Expected remoteVerification summary on live publish');
+    assert.equal(result.remoteVerification.ok, true);
+    assert.deepEqual(result.remoteVerification.verifiedHistoricalVersions, ['0.1.0']);
+    assert.deepEqual(probedUrls, [
+      'https://github.com/me/app-repo/releases/download/demo-v0.2.0/demo.zip',
+    ]);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+    await mock.close();
+  }
+});
+
+test('dry-run publish skips post-publish remote verification completely', async () => {
+  const mock = await createMockGitHubServer();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rw-pub-dry-skip-'));
+  try {
+    const asset = makeTempAsset(dir);
+    mock.state.indexRepoReleases = [{ id: 999, tag_name: 'stray-release' }];
+    let probeCalled = false;
+    const client = new GitHubApiClient({
+      releaseToken: '',
+      indexToken: '',
+      apiBaseUrl: mock.baseUrl,
+      retryDelayMs: 0,
+      probeAssetUrl: async () => {
+        probeCalled = true;
+        throw new Error('should not probe during dry-run');
+      },
+    });
+
+    const result = await publishRelease(client, baseSpec(asset, { dryRun: true }));
+    assert.equal(result.dryRun, true);
+    assert.equal(result.remoteVerification, null);
+    assert.equal(probeCalled, false);
+    assert.equal(
+      mock.state.seenRequests.filter((r) => r.pathname.endsWith('/releases') || r.pathname.endsWith('/tags')).length,
+      0,
+    );
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+    await mock.close();
+  }
+});
+
+test('live publish fails fast with VerifyError (noting release/index already written) when post-publish verification fails', async () => {
+  const mock = await createMockGitHubServer();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rw-pub-verify-fail-'));
+  try {
+    const asset = makeTempAsset(dir);
+    mock.state.indexRepoTags = [{ name: 'forbidden-tag' }];
+    const client = new GitHubApiClient({
+      releaseToken: 'rel-tok',
+      indexToken: 'idx-tok',
+      apiBaseUrl: mock.baseUrl,
+      retryDelayMs: 0,
+      probeAssetUrl: async (url) => ({
+        url,
+        finalUrl: url,
+        status: 200,
+        ok: true,
+        method: 'HEAD',
+        contentLength: fs.statSync(asset).size,
+      }),
+    });
+
+    await assert.rejects(
+      () => publishRelease(client, baseSpec(asset)),
+      (err) =>
+        err instanceof VerifyError &&
+        /已写入/.test(err.message) &&
+        /forbidden-tag/.test(err.message),
+    );
+    // Release and index were already committed and NOT silently rolled back.
+    assert.equal(mock.state.releases.size, 1);
+    assert.equal(JSON.parse(mock.state.indexContent).tools[0].version, '0.2.0');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+    await mock.close();
+  }
+});
+
+test('live publish allows explicit skipRemoteVerify opt-out', async () => {
+  const mock = await createMockGitHubServer();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rw-pub-skip-opt-'));
+  try {
+    const asset = makeTempAsset(dir);
+    mock.state.indexRepoTags = [{ name: 'ignored-when-opted-out' }];
+    let probeCalled = false;
+    const client = new GitHubApiClient({
+      releaseToken: 'rel-tok',
+      indexToken: 'idx-tok',
+      apiBaseUrl: mock.baseUrl,
+      retryDelayMs: 0,
+      probeAssetUrl: async () => {
+        probeCalled = true;
+        return { status: 200, ok: true, contentLength: 1 };
+      },
+    });
+
+    const result = await publishRelease(client, baseSpec(asset, { skipRemoteVerify: true }));
+    assert.equal(result.dryRun, false);
+    assert.equal(result.remoteVerification, null);
+    assert.equal(probeCalled, false);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
     await mock.close();
