@@ -1,4 +1,21 @@
-.DS_Store
-*.log
-tmp/
+# === Base (eucli-repo-base): 通用临时产物、本机私有配置与系统杂项 ===
 .tmp/
+tmp/
+.cache/
+.env
+.env.local
+.env.*.local
+*.local.json
+*.log
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# === Overlay (eucli-test-base): 测试与验证产物 ===
+dist/
+*.test
+*.out
+coverage.*
+
+# === Overlay (release-workflows): Node.js 运行环境 ===
+node_modules/
