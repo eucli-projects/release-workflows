@@ -58,10 +58,11 @@ go -C .dev-tools run ./cmd/run-actions --root .. verify-all-local
 
 | Module / Tool | Purpose | When to Read |
 | --- | --- | --- |
-| [Shared Support Layer (`common/`)](.dev-tools/common/README.md) | Zero-dependency Go support: isolated sessions, process-tree cleanup, zero-pollution guards, testdata engine, CI routing, and preview primitives | Extending verification atoms or testdata topics |
-| [Cross-Platform Action Runner (`run-actions`)](.dev-tools/cmd/run-actions/README.md) | Executes layered actions from `eucli-run.json` sequentially with cycle protection | Maintaining composite verification entrypoints |
-| [Cloud CI Router (`ci-route`)](.dev-tools/cmd/ci-route/README.md) | Routes heavy verifications (`verify-all` / `verify-instances`) to GitHub Actions CI with `*-local` fallbacks | Managing cloud CI routing or offline fallback |
-| [Test Data Generator (`eucli-testdata`)](.dev-tools/cmd/eucli-testdata/README.md) | Deterministic testdata-as-code generator with external directory injection and safe cleanup | Generating isolated fixture datasets |
+| [Shared Support Layer (`common/`)](.dev-tools/common/README.md) | Zero-dependency Go support: isolated sessions, process-tree cleanup, zero-pollution guards, testdata engine, CI routing, cloud log archiving, and preview primitives | Extending verification atoms or testdata topics |
+| [Cross-Platform Action Runner (`run-actions`)](.dev-tools/cmd/run-actions/README.md) | Executes layered actions from `eucli-run.json` sequentially or with bounded parallelism and cycle protection | Maintaining composite verification entrypoints |
+| [Cloud CI Router (`ci-route`)](.dev-tools/cmd/ci-route/README.md) | Routes heavy verifications (`verify-all` / `verify-instances`) to GitHub Actions CI (auto-archiving run logs on completion) with `*-local` fallbacks | Managing cloud CI routing or offline fallback |
+| [Cloud CI Log Archive (`ci-logs`)](.dev-tools/cmd/ci-logs/README.md) | Incrementally archives the latest 100 cloud CI & release full logs, job timings, and summary index locally (`ci-logs-sync`) with self-contained ignore rules | Reviewing cloud bottlenecks, flakiness, and historical failures |
+| [Test Data Generator (`eucli-testdata`)](.dev-tools/cmd/eucli-testdata/README.md) | Deterministic testdata-as-code generator with external directory injection and safe cleanup | Generating isolated fixture datasets for development, testing, and debugging |
 
 ### 2. Standalone Verification Atoms (Directly Invocable with Negative Proofs)
 
@@ -75,7 +76,7 @@ go -C .dev-tools run ./cmd/run-actions --root .. verify-all-local
 | [Timeout Anti-Pattern Baseline (`verify-timeout-baseline`)](.dev-tools/cmd/verify-timeout-baseline/README.md) | Generic baseline + template guidance scanning non-test Go and JS/TS sources for hardcoded timeout literals (`AP-01`) | Repo-wide JS/TS `AbortSignal.timeout` & Go timeout literal gate + checklist |
 | [Test-System Meta Self-Check (`verify-test-system`)](.dev-tools/cmd/verify-test-system/README.md) | Audits test and governance invariants across the repository | Import isolation, `CI-01`/`CI-02`, `SIZE-01`, `TPL-01`, 1-hop docs, and repo hygiene |
 | [Isolation & Process-Tree Check (`verify-isolation`)](.dev-tools/cmd/verify-isolation/README.md) | Verifies concurrent isolation, lock/port conflicts, precedence, grandchild cleanup, and zero pollution | Sandbox invariants with real probe binary |
-| [Testdata End-to-End Check (`verify-testdata`)](.dev-tools/cmd/verify-testdata/README.md) | Verifies byte-determinism, non-destructive append, path guards, and cleanup | Full `eucli-testdata` lifecycle and zero repo pollution |
+| [Testdata Baseline & E2E Check (`verify-testdata`)](.dev-tools/cmd/verify-testdata/README.md) | Generic baseline + template guidance verifying `eucli-testdata` catalog, byte-determinism, non-destructive append, path guards, and cleanup | `--static` catalog gate + template guidance in `verify-static`, full black-box lifecycle check in `verify-instances-local` |
 | [Reproducible Build Check (`verify-repro-build`)](.dev-tools/cmd/verify-repro-build/README.md) | Verifies byte-identical SHA-256 outputs across dual isolated build directories and caches | Go/generic build reproducibility and archive diffing |
 | [Performance Benchmark Check (`verify-benchmark`)](.dev-tools/cmd/verify-benchmark/README.md) | Warmup + multi-sample median/P95 performance gate with baseline regression check | Absolute latency bounds and regression thresholds |
 
