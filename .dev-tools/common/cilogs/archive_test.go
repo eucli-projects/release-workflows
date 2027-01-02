@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -656,6 +657,70 @@ func TestConcurrentArchiveRunSerializesWithoutDataLoss(t *testing.T) {
 	}
 	if len(idx.Runs) != 4 {
 		t.Fatalf("expected all 4 concurrent runs preserved, got %d (%+v)", len(idx.Runs), idx.Runs)
+	}
+}
+
+func TestWithArchiveLockHighContentionAndCancel(t *testing.T) {
+	dir := t.TempDir()
+
+	// High-contention rapid lock/unlock cycles must never fail with Windows
+	// delete-pending Access Denied errors and must enforce strict mutual exclusion.
+	const workers = 6
+	const rounds = 8
+	var active atomic.Int32
+	var total atomic.Int32
+	errCh := make(chan error, workers*rounds)
+	var wg sync.WaitGroup
+	for w := 0; w < workers; w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for r := 0; r < rounds; r++ {
+				err := withArchiveLock(context.Background(), dir, time.Now, func() error {
+					if n := active.Add(1); n != 1 {
+						return fmt.Errorf("lock mutual exclusion violated: %d concurrent holders", n)
+					}
+					total.Add(1)
+					active.Add(-1)
+					return nil
+				})
+				if err != nil {
+					errCh <- err
+					return
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	close(errCh)
+	for err := range errCh {
+		t.Fatalf("high-contention withArchiveLock failed: %v", err)
+	}
+	if got := total.Load(); got != workers*rounds {
+		t.Fatalf("expected %d serialized executions, got %d", workers*rounds, got)
+	}
+
+	// Verify context cancellation while another holder owns the lock.
+	held := make(chan struct{})
+	release := make(chan struct{})
+	done := make(chan error, 1)
+	go func() {
+		done <- withArchiveLock(context.Background(), dir, time.Now, func() error {
+			close(held)
+			<-release
+			return nil
+		})
+	}()
+	<-held
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := withArchiveLock(ctx, dir, time.Now, func() error { return nil }); !errors.Is(err, context.Canceled) {
+		close(release)
+		t.Fatalf("expected context.Canceled while lock is held, got: %v", err)
+	}
+	close(release)
+	if err := <-done; err != nil {
+		t.Fatalf("lock holder failed: %v", err)
 	}
 }
 
